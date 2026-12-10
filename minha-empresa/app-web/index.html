@@ -76,28 +76,81 @@
       input.value = text;
       input.focus();
     }
-    const STORAGE_KEY = "central3d_chat_v1"; let chatMemory = []; function saveMemory(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(chatMemory.slice(-60))); }catch(e){} } function clearChatMemory(){ chatMemory = []; try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} const c=document.getElementById("chat"); if(c) c.innerHTML=""; } function renderMsgDom(text, cls){
-      const div = document.createElement("div");
-      div.className = "msg " + cls;
-      div.innerText = text;
-      const chat = document.getElementById("chat");
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
+    const STORAGE_KEY = "central3d_chat_v1";
+let chatMemory = [];
+function saveMemory() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chatMemory.slice(-80))); } catch (e) {}
+}
+function clearChatMemory() {
+  chatMemory = [];
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  const c = document.getElementById("chat");
+  if (c) c.innerHTML = "";
+}
+function appendDownloadLinks(div, text) {
+  const m = String(text || "").match(/(\/api\/download\?file=[^\s\]\)]+)/g);
+  if (!m) return;
+  m.forEach(u => {
+    const a = document.createElement("a");
+    a.href = u;
+    a.innerText = "⬇ Baixar (" + decodeURIComponent((u.split("file=")[1] || "arquivo").split("&")[0]) + ")";
+    a.style.display = "block";
+    a.style.marginTop = "8px";
+    a.style.color = "#4ea8de";
+    div.appendChild(a);
+  });
+}
+function renderMsgDom(text, cls) {
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.innerText = text;
+  appendDownloadLinks(div, text);
+  const chat = document.getElementById("chat");
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+function addMsg(text, cls, skipSave = false) {
+  renderMsgDom(text, cls);
+  if (!skipSave) {
+    chatMemory.push({ role: cls === "user" ? "user" : "bot", text: String(text || "") });
+    saveMemory();
+  }
+}
+window.addEventListener("DOMContentLoaded", () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    if (Array.isArray(saved) && saved.length) {
+      chatMemory = saved;
+      saved.forEach(m => renderMsgDom(m.text, m.role === "user" ? "user" : "bot"));
     }
-    async function sendMessage() {
+  } catch (e) {}
+  const st = document.getElementById("status");
+  if (st && !document.getElementById("btnClearHist")) {
+    const b = document.createElement("button");
+    b.id = "btnClearHist";
+    b.type = "button";
+    b.innerText = "Limpar";
+    b.style.marginLeft = "8px";
+    b.onclick = clearChatMemory;
+    st.parentNode.appendChild(b);
+  }
+}
+);
+async function sendMessage() {
       const input = document.getElementById("msgInput");
       const fileInput = document.getElementById("fileInput");
       const text = input.value.trim();
       const file = fileInput.files[0];
       if (!text && !file) return;
-      addMsg((selectedAgent ? `[@${selectedAgent}] ` : "") + text + (file ? `\n📎 ${file.name}` : ""), "user");
+      addMsg((selectedAgent ? `[@${selectedAgent}] ` : "") + text + (file ? `
+📎 ${file.name}` : ""), "user");
       input.value = "";
       document.getElementById("file-badge").style.display = "none";
       document.getElementById("status").innerText = "⏳ A processar...";
       const formData = new FormData();
       formData.append("message", text);
       formData.append("agent", selectedAgent);
-        formData.append("history", JSON.stringify(chatMemory.slice(-14)));
+      formData.append("history", JSON.stringify(chatMemory.slice(-14)));
       if (file) formData.append("file", file);
       fileInput.value = "";
       try {
