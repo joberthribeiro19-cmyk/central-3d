@@ -123,8 +123,10 @@ class Handler(SimpleHTTPRequestHandler):
             with urllib.request.urlopen(req, timeout=120) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
                 reply = res_data["content"][0]["text"]
+        except urllib.error.HTTPError as e:
+            reply = f"Erro API ({e.code}): {e.read().decode('utf-8')}"
         except Exception as e:
-            reply = f"Erro ao executar Claude Code: {e}"
+            reply = f"Erro: {e}"
 
         resp_bytes = json.dumps({"reply": reply}).encode("utf-8")
         self.send_response(200)
