@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.encryption-key
+*.db-wal
+*.db-shm
+minha-empresa/app-web/uploads/*
+!minha-empresa/app-web/uploads/.gitkeep
