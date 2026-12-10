@@ -98,8 +98,9 @@ class Handler(SimpleHTTPRequestHandler):
         body = self.rfile.read(length)
         fields, uploaded_file = parse_multipart(self.headers, body)
 
+        import re, zipfile, base64, urllib.request
         message = fields.get("message", "")
-        agent = fields.get("agent", "")
+        agent = fields.get("agent", "").lstrip("@").strip()
         file_note = ""
 
         if uploaded_file:
@@ -108,51 +109,109 @@ class Handler(SimpleHTTPRequestHandler):
                 dest = os.path.join(UPLOAD_DIR, filename)
                 with open(dest, "wb") as f:
                     f.write(content)
-                file_note = f"\n[Ficheiro anexado guardado em: {dest} - Analise este ficheiro se aplicável]"
+                ext = os.path.splitext(filename)[1].lower()
+                extra = ""
+                try:
+                    if ext in (".zip", ".apk") and zipfile.is_zipfile(dest):
+                        with zipfile.ZipFile(dest, "r") as zf:
+                            names = zf.namelist()
+                            parts = [f"Arquivos ({len(names)}): " + ", ".join(names[:40])]
+                            budget = 10000
+                            for n in names:
+                                if budget <= 0: break
+                                if n.endswith("/") or not n.lower().endswith((".md",".txt",".json",".xml",".py",".js",".html",".css",".yaml",".yml",".properties")): continue
+                                raw = zf.read(n)
+                                txt = raw.decode("utf-8", errors="ignore").strip()
+                                if txt:
+                                    chunk = txt[:min(len(txt), 2500, budget)]
+                                    parts.append(f"--- {n} ---\n{chunk}")
+                                    budget -= len(chunk)
+                            extra = "\n" + "\n".join(parts)
+                    elif ext in (".txt",".md",".json",".py",".js",".html",".css",".xml",".csv",".yaml",".yml"):
+                        extra = "\nConteudo:\n" + content.decode("utf-8", errors="ignore")[:10000]
+                except Exception as ex:
+                    extra = f"\n[Aviso leitura anexo: {ex}]"
+                file_note = f"\n[Ficheiro anexado: {filename} em {dest}]{extra}"
 
-        system_prompt = ""
-
-
-        if agent:
-
-
-            try:
-
-
-                with open(os.path.join(BASE_DIR, "app-web", "agentes.json"), "r", encoding="utf-8") as f:
-
-
-                    system_prompt = json.load(f).get(agent, "")
-
-
-            except Exception:
-
-
-                pass
-
-
-        prefix = f"Acione o agente @{agent}: " if agent else ""
-        full_prompt = f"{prefix}{message}{file_note}".strip()
-        system_prompt = ""
-        if agent:
-            try:
-                with open(os.path.join(BASE_DIR, "app-web", "agentes.json"), "r", encoding="utf-8") as f:
-                    system_prompt = json.load(f).get(agent, "")
-            except Exception:
-                pass
-
+        ag_path = os.path.join(BASE_DIR, "app-web", "agentes.json")
         try:
-            import urllib.request
+            with open(ag_path, "r", encoding="utf-8") as f:
+                agentes = json.load(f)
+        except Exception:
+            agentes = {}
+
+        def call_llm(user_txt, sys_txt=""):
             token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
-            d={"model":"auto","max_tokens":1024,"messages":[{"role":"user","content":full_prompt}]}
-            if system_prompt: d["system"]=system_prompt
-            data=json.dumps(d).encode("utf-8")
-            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            d = {"model": "auto", "max_tokens": 1400, "messages": [{"role": "user", "content": user_txt}]}
+            if sys_txt: d["system"] = sys_txt
+            req = urllib.request.Request(url, data=json.dumps(d).encode("utf-8"), headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=120) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
-                reply = res_data["content"][0]["text"]
+                return res_data["content"][0]["text"]
+
+        def save_skill_github(nome, prompt_txt):
+            nome = re.sub(r"[^a-zA-Z0-9_-]", "", nome.lstrip("@")).lower()
+            if not nome: return "Nome de skill invalido."
+            agentes[nome] = prompt_txt
+            with open(ag_path, "w", encoding="utf-8") as f:
+                json.dump(agentes, f, ensure_ascii=False, indent=2)
+            gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+            if not gh_token:
+                return f"Skill @{nome} salva localmente (configure GITHUB_TOKEN no Render para persistir)."
+            repo = os.environ.get("GITHUB_REPO", "joberthribeiro19-cmyk/central-3d")
+            gh_file = os.environ.get("GITHUB_AGENTES_PATH", "minha-empresa/app-web/agentes.json")
+            branch = os.environ.get("GITHUB_BRANCH", "main")
+            api_url = f"https://api.github.com/repos/{repo}/contents/{gh_file}"
+            gh_headers = {"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json", "User-Agent": "central-3d-bot", "Content-Type": "application/json"}
+            sha = None
+            try:
+                get_req = urllib.request.Request(f"{api_url}?ref={branch}", headers=gh_headers)
+                with urllib.request.urlopen(get_req, timeout=20) as r:
+                    sha = json.loads(r.read().decode("utf-8")).get("sha")
+            except Exception:
+                pass
+            b64 = base64.b64encode(json.dumps(agentes, ensure_ascii=False, indent=2).encode("utf-8")).decode("ascii")
+            body_gh = {"message": f"Instala skill @{nome} via chat", "content": b64, "branch": branch}
+            if sha: body_gh["sha"] = sha
+            put_req = urllib.request.Request(api_url, data=json.dumps(body_gh).encode("utf-8"), headers=gh_headers, method="PUT")
+            with urllib.request.urlopen(put_req, timeout=25) as r:
+                return f"Skill @{nome} instalada e enviada para o GitHub (deploy automatico no Render iniciado)!"
+
+        mentioned = [m.lower() for m in re.findall(r"@([a-zA-Z0-9_-]+)", message) if m.lower() in agentes]
+        chain = []
+        if agent and agent in agentes: chain.append(agent)
+        for m in mentioned:
+            if m not in chain: chain.append(m)
+        if not chain and agent: chain.append(agent)
+        chain = chain[:3]
+
+        try:
+            if len(chain) > 1:
+                conversa = []
+                contexto = f"{message}{file_note}".strip()
+                for idx_ag, ag_name in enumerate(chain):
+                    hist_txt = "\n\n".join(conversa)
+                    prompt_turno = f"Pedido do usuario: {contexto}\n\n" + (f"Falas anteriores na mesa:\n{hist_txt}\n\nSua vez (@{ag_name}): responda de forma objetiva interagindo com os colegas." if hist_txt else f"Voce e @{ag_name}. Inicie a analise de forma objetiva.")
+                    fala = call_llm(prompt_turno, agentes.get(ag_name, ""))
+                    conversa.append(f"@{ag_name}: {fala}")
+                reply = "\n\n---\n\n".join(conversa)
+            else:
+                ag_atual = chain[0] if chain else ""
+                prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""
+                full_prompt = f"{prefix}{message}{file_note}".strip()
+                reply = call_llm(full_prompt, agentes.get(ag_atual, "") if ag_atual else "")
+
+            def _apply_install(m):
+                try:
+                    obj = json.loads(m.group(1))
+                    status = save_skill_github(obj.get("nome", ""), obj.get("prompt", ""))
+                    return f"\n\n[Sistema: {status}]"
+                except Exception as ex:
+                    return f"\n\n[Erro ao instalar skill: {ex}]"
+
+            reply = re.sub(r"<INSTALAR_SKILL>\s*(\{.*?\})\s*</INSTALAR_SKILL>", _apply_install, reply, flags=re.S)
         except urllib.error.HTTPError as e:
             reply = f"Erro API ({e.code}): {e.read().decode('utf-8')}"
         except Exception as e:
