@@ -114,15 +114,15 @@ class Handler(SimpleHTTPRequestHandler):
         full_prompt = f"{prefix}{message}{file_note}".strip()
 
         try:
-            with CLAUDE_LOCK:
-                res = subprocess.run(
-                    ["claude", "-p", full_prompt],
-                    cwd=BASE_DIR,
-                    capture_output=True,
-                    text=True,
-                    timeout=TIMEOUT,
-                )
-            reply = res.stdout.strip() or res.stderr.strip() or "Sem resposta do agente."
+            import urllib.request
+            token = os.environ.get("FREELLMAPI_TOKEN", "")
+            url = "http://127.0.0.1:3001/v1/messages"
+            headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
+            data = json.dumps({"model": "auto", "max_tokens": 1024, "messages": [{"role": "user", "content": full_prompt}]}).encode("utf-8")
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=120) as response:
+                res_data = json.loads(response.read().decode("utf-8"))
+                reply = res_data["content"][0]["text"]
         except Exception as e:
             reply = f"Erro ao executar Claude Code: {e}"
 
