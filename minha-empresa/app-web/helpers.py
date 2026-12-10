@@ -25,19 +25,18 @@ def handle_download(handler, dl_dir, up_dir):
 
 def web_search_snippet(query):
     import urllib.parse, urllib.request, xml.etree.ElementTree as ET
-    out=[]
+    out = []
     try:
-        u="https://news.google.com/rss/search?q="+urllib.parse.quote_plus(query)+"&hl=pt-BR&gl=BR&ceid=BR:pt-419"
-        req=urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"})
+        u = "https://news.google.com/rss/search?q=" + urllib.parse.quote_plus(query) + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=8) as r:
-            root=ET.fromstring(r.read().decode("utf-8", errors="ignore"))
-        for it in root.findall(".//item")[:5]:
-            t=(it.findtext("title") or "").strip()
-            if t: out.append("- "+t)
+            root = ET.fromstring(r.read().decode("utf-8", errors="ignore"))
+        for it in root.findall("./item")[:5]:
+            t = (it.findtext("title") or "").strip()
+            if t: out.append("- " + t)
     except Exception:
         pass
-    return "
-".join(out)
+    return chr(10).join(out)
 
 def call_openrouter(user_txt, sys_txt="", history=None):
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
