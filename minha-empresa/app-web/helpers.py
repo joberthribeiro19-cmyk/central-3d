@@ -1,4 +1,4 @@
-import os, json, re, urllib.request
+import os, json, re, urllib.request, urllib.parse
 from urllib.parse import urlparse, parse_qs
 import mimetypes
 
@@ -23,14 +23,48 @@ def handle_download(handler, dl_dir, up_dir):
     handler._send_text(404, "Arquivo nao encontrado")
     return True
 
-def call_openrouter(user_txt, sys_txt=""):
+def web_search_snippet(query):
+    try:
+        q = urllib.parse.quote_plus(query + " Brasil preco")
+        req = urllib.request.Request(f"https://html.duckduckgo.com/html/?q={q}", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            html = r.read().decode("utf-8", errors="ignore")
+        snippets = re.findall(r"class=\"result__snippet\"[^>]*>(.*?)</a>", html, flags=re.S)
+        titles = re.findall(r"class=\"result__a\"[^>]*>(.*?)</a>", html, flags=re.S)
+        out = []
+        for t, s in list(zip(titles, snippets))[:5]:
+            ct = re.sub(r"<[^>]+>", "", t).strip()
+            cs = re.sub(r"<[^>]+>", "", s).strip()
+            if ct or cs:
+                out.append(f"- {ct}: {cs}")
+        return "\n".join(out)
+    except Exception:
+        return ""
+
+def call_openrouter(user_txt, sys_txt="", history=None):
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    model = os.environ.get("OPENROUTER_MODEL", "openrouter/free")
-    msgs = ([{"role": "system", "content": sys_txt}] if sys_txt else []) + [{"role": "user", "content": user_txt}]
+    model = os.environ.get("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+    msgs = []
+    if sys_txt:
+        msgs.append({"role": "system", "content": sys_txt})
+    if history:
+        for h in history[-12:]:
+            role = "assistant" if h.get("role") == "bot" else "user"
+            txt = str(h.get("text", "")).strip()
+            if txt:
+                msgs.append({"role": role, "content": txt[:1500]})
+    msgs.append({"role": "user", "content": user_txt})
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}", "HTTP-Referer": "https://central-3d.onrender.com", "X-Title": "Central 3D"}
-    req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps({"model": model, "max_tokens": 1400, "messages": msgs}).encode("utf-8"), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"]
+    for m in [model, "openrouter/free"]:
+        try:
+            req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps({"model": m, "max_tokens": 1600, "messages": msgs}).encode("utf-8"), headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=90) as r:
+                data = json.loads(r.read().decode("utf-8"))
+                if "choices" in data and data["choices"]:
+                    return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            last_err = str(e)
+    return f"Erro OpenRouter: {last_err}"
 
 def parse_file_tags(reply, dl_dir):
     def _mk(m):
