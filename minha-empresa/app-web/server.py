@@ -221,8 +221,11 @@ class Handler(SimpleHTTPRequestHandler):
         if agent and agent in agentes: chain.append(agent)
         for m in mentioned:
             if m not in chain: chain.append(m)
-        if not chain and agent: chain.append(agent)
-        chain = chain[:3]
+        if not chain and not agent:
+            for pref in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d", "ceo"):
+                if pref in agentes and pref not in chain: chain.append(pref)
+            if not chain: chain = list(agentes.keys())[:4]
+        chain = chain[:4]
 
         try:
             if len(chain) > 1:

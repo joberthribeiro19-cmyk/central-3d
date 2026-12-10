@@ -64,6 +64,7 @@
         document.querySelectorAll(".agent-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         selectedAgent = btn.dataset.agent;
+        renderRoom();
       };
     });
     function showFile() {
@@ -76,14 +77,29 @@
       input.value = text;
       input.focus();
     }
-    const STORAGE_KEY = "central3d_chat_v1";
+    const STORAGE_KEY = "central3d_chats_v2";
+let allChats = {};
 let chatMemory = [];
+function currentRoom() { return selectedAgent || "geral"; }
+function loadRoomMemory() {
+  try { allChats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (e) { allChats = {}; }
+  if (!Array.isArray(allChats[currentRoom()])) allChats[currentRoom()] = [];
+  chatMemory = allChats[currentRoom()];
+}
+function renderRoom() {
+  loadRoomMemory();
+  const c = document.getElementById("chat");
+  if (c) c.innerHTML = "";
+  chatMemory.forEach(m => renderMsgDom(m.text, m.role === "user" ? "user" : "bot"));
+}
 function saveMemory() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chatMemory.slice(-80))); } catch (e) {}
+  allChats[currentRoom()] = chatMemory.slice(-80);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
 }
 function clearChatMemory() {
   chatMemory = [];
-  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  allChats[currentRoom()] = [];
+  saveMemory();
   const c = document.getElementById("chat");
   if (c) c.innerHTML = "";
 }
@@ -117,13 +133,7 @@ function addMsg(text, cls, skipSave = false) {
   }
 }
 window.addEventListener("DOMContentLoaded", () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    if (Array.isArray(saved) && saved.length) {
-      chatMemory = saved;
-      saved.forEach(m => renderMsgDom(m.text, m.role === "user" ? "user" : "bot"));
-    }
-  } catch (e) {}
+  renderRoom();
   const st = document.getElementById("status");
   if (st && !document.getElementById("btnClearHist")) {
     const b = document.createElement("button");
