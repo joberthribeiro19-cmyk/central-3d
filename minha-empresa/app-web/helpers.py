@@ -24,19 +24,29 @@ def handle_download(handler, dl_dir, up_dir):
     return True
 
 def web_search_snippet(query):
-    import urllib.parse, urllib.request, xml.etree.ElementTree as ET
+    import urllib.parse, urllib.request, re, html as htm
     out = []
-    try:
-        u = "https://news.google.com/rss/search?q=" + urllib.parse.quote_plus(query) + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
-        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            root = ET.fromstring(r.read().decode("utf-8", errors="ignore"))
-        for it in root.findall("./item")[:5]:
-            t = (it.findtext("title") or "").strip()
-            if t: out.append("- " + t)
-    except Exception:
-        pass
-    return chr(10).join(out)
+    q = urllib.parse.quote_plus(query + " preco R$")
+    urls = [
+        "https://lite.duckduckgo.com/lite/?q=" + q,
+        "https://br.search.yahoo.com/search?p=" + q,
+    ]
+    for u in urls:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36", "Accept-Language": "pt-BR,pt;q=0.9"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                raw = r.read().decode("utf-8", errors="ignore")
+            txt = htm.unescape(re.sub(r"<[^>]+>", " ", raw))
+            txt = re.sub(r"\s+", " ", txt)
+            for m in re.finditer(r"([^.]{15,120}(?:R\$\s*[0-9.,]+|US\$\s*[0-9.,]+|Anycubic|Kobra|Combo|Shopee|Mercado Livre|AliExpress|Amazon)[^.]{10,120})", txt, flags=re.I):
+                frag = m.group(1).strip()
+                if frag not in out and "duckduckgo" not in frag.lower() and "yahoo" not in frag.lower():
+                    out.append("- " + frag)
+                if len(out) >= 6: break
+            if out: break
+        except Exception:
+            pass
+    return chr(10).join(out[:6])
 
 def call_openrouter(user_txt, sys_txt="", history=None):
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
