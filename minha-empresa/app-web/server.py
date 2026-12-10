@@ -87,6 +87,25 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/download"):
             import helpers
             return helpers.handle_download(self, DOWNLOAD_DIR, UPLOAD_DIR)
+        if self.path.startswith("/api/screenshot"):
+            import urllib.parse, time
+            u = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("url") or [""])[0].strip()
+            if not u.startswith(("http://", "https://")): return self._send_text(400, "URL invalida")
+            try:
+                from playwright.sync_api import sync_playwright
+                fp = os.path.join(DOWNLOAD_DIR, f"print_{int(time.time())}.png")
+                with sync_playwright() as pw:
+                    br = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+                    try:
+                        pg = br.new_page(viewport={"width": 1280, "height": 800})
+                        pg.goto(u, wait_until="domcontentloaded", timeout=20000)
+                        pg.wait_for_timeout(1500)
+                        pg.screenshot(path=fp, full_page=False)
+                    finally: br.close()
+                raw = open(fp, "rb").read()
+                self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw); return
+            except Exception as ex:
+                return self._send_text(503, f"Captura indisponivel: {ex}")
         super().do_GET()
 
     def do_HEAD(self):
@@ -217,26 +236,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return f"Skill @{nome} instalada e enviada para o GitHub (deploy automatico no Render iniciado)!"
 
         mentioned = [m.lower() for m in re.findall(r"@([a-zA-Z0-9_-]+)", message) if m.lower() in agentes]
-        chain = []
-        if agent and agent in agentes: chain.append(agent)
-        for m in mentioned:
-            if m not in chain: chain.append(m)
-        if not chain and not agent:
-            for pref in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d", "ceo"):
-                if pref in agentes and pref not in chain: chain.append(pref)
-            if not chain: chain = list(agentes.keys())[:4]
-        chain = chain[:4]
+        is_ceo_flow = (not agent) or (agent == "ceo")
+        if is_ceo_flow:
+            chain = [m for m in mentioned if m != "ceo" and m in agentes]
+            if not chain:
+                chain = [x for x in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d") if x in agentes]
+            chain = chain[:3]
+        else:
+            chain = [agent] if agent in agentes else ([mentioned[0]] if mentioned else [])
 
         try:
-            if len(chain) > 1:
-                conversa = []
+            if is_ceo_flow and chain:
+                notas = []
                 contexto = f"{message}{file_note}".strip()
-                for idx_ag, ag_name in enumerate(chain):
-                    hist_txt = "\n\n".join(conversa)
-                    prompt_turno = f"Pedido do usuario: {contexto}\n\n" + (f"Falas anteriores na mesa:\n{hist_txt}\n\nSua vez (@{ag_name}): responda de forma objetiva interagindo com os colegas." if hist_txt else f"Voce e @{ag_name}. Inicie a analise de forma objetiva.")
-                    fala = call_llm(prompt_turno, agentes.get(ag_name, ""))
-                    conversa.append(f"@{ag_name}: {fala}")
-                reply = "\n\n---\n\n".join(conversa)
+                for ag_name in chain:
+                    p_esp = f"Especialista @{ag_name}. O @ceo delegou: {contexto}. Parecer tecnico curto (max 5 linhas), sem inventar precos ou prints."
+                    fala = call_llm(p_esp, agentes.get(ag_name, ""))
+                    notas.append(f"[@{ag_name}]: {fala}")
+                p_ceo = f"@ceo da Central 3D. Demanda: {contexto}\nPareceres:\n" + "\n".join(notas) + "\nCompile em resposta unica, citando cada agente. NUNCA invente precos nem finja print."
+                reply = call_llm(p_ceo, agentes.get("ceo", ""))
             else:
                 ag_atual = chain[0] if chain else ""
                 prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""

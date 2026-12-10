@@ -146,21 +146,31 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 }
 );
+function appendMsgToRoom(room, role, text) {
+      if (!Array.isArray(allChats[room])) allChats[room] = [];
+      allChats[room].push({ role, text: String(text || "") });
+      allChats[room] = allChats[room].slice(-80);
+      if (currentRoom() === room) { chatMemory = allChats[room]; renderMsgDom(text, role === "user" ? "user" : "bot"); }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
+    }
 async function sendMessage() {
       const input = document.getElementById("msgInput");
       const fileInput = document.getElementById("fileInput");
       const text = input.value.trim();
       const file = fileInput.files[0];
       if (!text && !file) return;
-      addMsg((selectedAgent ? `[@${selectedAgent}] ` : "") + text + (file ? `
-📎 ${file.name}` : ""), "user");
+      const sentAgent = selectedAgent;
+      const sentRoom = sentAgent || "geral";
+      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-14);
+      appendMsgToRoom(sentRoom, "user", (sentAgent ? `[@${sentAgent}] ` : "") + text + (file ? `
+📎 ${file.name}` : ""));
       input.value = "";
       document.getElementById("file-badge").style.display = "none";
       document.getElementById("status").innerText = "⏳ A processar...";
       const formData = new FormData();
       formData.append("message", text);
-      formData.append("agent", selectedAgent);
-      formData.append("history", JSON.stringify(chatMemory.slice(-14)));
+      formData.append("agent", sentAgent);
+      formData.append("history", JSON.stringify(sentHist));
       if (file) formData.append("file", file);
       fileInput.value = "";
       try {
@@ -168,9 +178,9 @@ async function sendMessage() {
         const rawTxt = await res.text();
         if (!rawTxt) throw new Error("Servidor retornou resposta vazia (HTTP " + res.status + ")");
         const data = JSON.parse(rawTxt);
-        addMsg(data.reply, "bot");
+        appendMsgToRoom(sentRoom, "bot", data.reply);
       } catch (e) {
-        addMsg("Erro de ligação ao servidor: " + (e && e.message ? e.message : e), "bot");
+        appendMsgToRoom(sentRoom, "bot", "Erro de ligação ao servidor: " + (e && e.message ? e.message : e));
       }
       document.getElementById("status").innerText = "● Online";
     }
