@@ -24,22 +24,20 @@ def handle_download(handler, dl_dir, up_dir):
     return True
 
 def web_search_snippet(query):
+    import urllib.parse, urllib.request, xml.etree.ElementTree as ET
+    out=[]
     try:
-        q = urllib.parse.quote_plus(query + " Brasil preco")
-        req = urllib.request.Request(f"https://html.duckduckgo.com/html/?q={q}", headers={"User-Agent": "Mozilla/5.0"})
+        u="https://news.google.com/rss/search?q="+urllib.parse.quote_plus(query)+"&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+        req=urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=8) as r:
-            html = r.read().decode("utf-8", errors="ignore")
-        snippets = re.findall(r"class=\"result__snippet\"[^>]*>(.*?)</a>", html, flags=re.S)
-        titles = re.findall(r"class=\"result__a\"[^>]*>(.*?)</a>", html, flags=re.S)
-        out = []
-        for t, s in list(zip(titles, snippets))[:5]:
-            ct = re.sub(r"<[^>]+>", "", t).strip()
-            cs = re.sub(r"<[^>]+>", "", s).strip()
-            if ct or cs:
-                out.append(f"- {ct}: {cs}")
-        return "\n".join(out)
+            root=ET.fromstring(r.read().decode("utf-8", errors="ignore"))
+        for it in root.findall(".//item")[:5]:
+            t=(it.findtext("title") or "").strip()
+            if t: out.append("- "+t)
     except Exception:
-        return ""
+        pass
+    return "
+".join(out)
 
 def call_openrouter(user_txt, sys_txt="", history=None):
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()

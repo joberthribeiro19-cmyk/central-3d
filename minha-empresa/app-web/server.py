@@ -166,7 +166,7 @@ class Handler(SimpleHTTPRequestHandler):
             token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
-            d = {"model": "auto", "max_tokens": 1400, "messages": [{"role": "user", "content": user_txt}]}
+            d = {"model": "auto", "max_tokens": 1400, "messages": [{"role": "user", "content": full_user}]}
             if sys_txt: d["system"] = sys_txt
             req = urllib.request.Request(url, data=json.dumps(d).encode("utf-8"), headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=120) as response:
