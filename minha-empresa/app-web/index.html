@@ -104,7 +104,7 @@
         const data = await res.json();
         addMsg(data.reply, "bot");
       } catch (e) {
-        addMsg("Erro de ligação ao Termux.", "bot");
+        addMsg("Erro de ligação ao servidor: " + (e && e.message ? e.message : e), "bot");
       }
       document.getElementById("status").innerText = "● Online";
     }
