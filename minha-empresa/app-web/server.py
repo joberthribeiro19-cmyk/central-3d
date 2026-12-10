@@ -110,15 +110,45 @@ class Handler(SimpleHTTPRequestHandler):
                     f.write(content)
                 file_note = f"\n[Ficheiro anexado guardado em: {dest} - Analise este ficheiro se aplicável]"
 
+        system_prompt = ""
+
+
+        if agent:
+
+
+            try:
+
+
+                with open(os.path.join(BASE_DIR, "app-web", "agentes.json"), "r", encoding="utf-8") as f:
+
+
+                    system_prompt = json.load(f).get(agent, "")
+
+
+            except Exception:
+
+
+                pass
+
+
         prefix = f"Acione o agente @{agent}: " if agent else ""
         full_prompt = f"{prefix}{message}{file_note}".strip()
+        system_prompt = ""
+        if agent:
+            try:
+                with open(os.path.join(BASE_DIR, "app-web", "agentes.json"), "r", encoding="utf-8") as f:
+                    system_prompt = json.load(f).get(agent, "")
+            except Exception:
+                pass
 
         try:
             import urllib.request
             token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
-            data = json.dumps({"model": "auto", "max_tokens": 1024, "messages": [{"role": "user", "content": full_prompt}]}).encode("utf-8")
+            d={"model":"auto","max_tokens":1024,"messages":[{"role":"user","content":full_prompt}]}
+            if system_prompt: d["system"]=system_prompt
+            data=json.dumps(d).encode("utf-8")
             req = urllib.request.Request(url, data=data, headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=120) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
