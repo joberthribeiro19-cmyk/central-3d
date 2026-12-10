@@ -155,7 +155,9 @@ async function sendMessage() {
       fileInput.value = "";
       try {
         const res = await fetch("/api/chat", { method: "POST", body: formData });
-        const data = await res.json();
+        const rawTxt = await res.text();
+        if (!rawTxt) throw new Error("Servidor retornou resposta vazia (HTTP " + res.status + ")");
+        const data = JSON.parse(rawTxt);
         addMsg(data.reply, "bot");
       } catch (e) {
         addMsg("Erro de ligação ao servidor: " + (e && e.message ? e.message : e), "bot");

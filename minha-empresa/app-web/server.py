@@ -4,6 +4,8 @@ import base64
 import hmac
 import subprocess
 import threading
+import urllib.request
+import urllib.error
 from email import policy
 from email.parser import BytesParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -235,11 +237,17 @@ class Handler(SimpleHTTPRequestHandler):
             reply = helpers.parse_file_tags(reply, DOWNLOAD_DIR)
             reply = re.sub(r"<INSTALAR_SKILL>\s*(\{.*?\})\s*</INSTALAR_SKILL>", _apply_install, reply, flags=re.S)
         except urllib.error.HTTPError as e:
-            reply = f"Erro API ({e.code}): {e.read().decode('utf-8')}"
+            try:
+                err_txt = e.read().decode("utf-8", errors="replace")
+            except Exception:
+                err_txt = str(e)
+            reply = f"Erro API ({e.code}): {err_txt}"
         except Exception as e:
-            reply = f"Erro: {e}"
+            reply = f"Erro: {type(e).__name__}: {e}"
 
-        resp_bytes = json.dumps({"reply": reply}).encode("utf-8")
+        if not reply or not str(reply).strip():
+            reply = "Sem resposta do modelo (retorno vazio)."
+        resp_bytes = json.dumps({"reply": str(reply)}).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(resp_bytes)))
