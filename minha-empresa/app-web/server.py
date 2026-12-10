@@ -12,6 +12,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 BASE_DIR = os.environ.get("APP_BASE_DIR") or os.path.expanduser("~/minha-empresa")
 APP_DIR = os.path.join(BASE_DIR, "app-web")
 UPLOAD_DIR = os.path.join(APP_DIR, "uploads")
+DOWNLOAD_DIR = os.path.join(APP_DIR, "downloads")
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 PORT = int(os.environ.get("PORT", "8080"))
@@ -80,6 +82,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._send_text(200, "ok")
         if not self._authorized():
             return self._ask_auth()
+        if self.path.startswith("/api/download"):
+            import helpers
+            return helpers.handle_download(self, DOWNLOAD_DIR, UPLOAD_DIR)
         super().do_GET()
 
     def do_HEAD(self):
@@ -141,6 +146,9 @@ class Handler(SimpleHTTPRequestHandler):
             agentes = {}
 
         def call_llm(user_txt, sys_txt=""):
+            if os.environ.get("OPENROUTER_API_KEY", "").strip() and not (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")):
+                import helpers
+                return helpers.call_openrouter(user_txt, sys_txt)
             token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
@@ -211,6 +219,8 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception as ex:
                     return f"\n\n[Erro ao instalar skill: {ex}]"
 
+            import helpers
+            reply = helpers.parse_file_tags(reply, DOWNLOAD_DIR)
             reply = re.sub(r"<INSTALAR_SKILL>\s*(\{.*?\})\s*</INSTALAR_SKILL>", _apply_install, reply, flags=re.S)
         except urllib.error.HTTPError as e:
             reply = f"Erro API ({e.code}): {e.read().decode('utf-8')}"
