@@ -76,7 +76,7 @@
       input.value = text;
       input.focus();
     }
-    function addMsg(text, cls) {
+    const STORAGE_KEY = "central3d_chat_v1"; let chatMemory = []; function saveMemory(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(chatMemory.slice(-60))); }catch(e){} } function clearChatMemory(){ chatMemory = []; try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} const c=document.getElementById("chat"); if(c) c.innerHTML=""; } function renderMsgDom(text, cls){
       const div = document.createElement("div");
       div.className = "msg " + cls;
       div.innerText = text;
@@ -97,6 +97,7 @@
       const formData = new FormData();
       formData.append("message", text);
       formData.append("agent", selectedAgent);
+        formData.append("history", JSON.stringify(chatMemory.slice(-14)));
       if (file) formData.append("file", file);
       fileInput.value = "";
       try {

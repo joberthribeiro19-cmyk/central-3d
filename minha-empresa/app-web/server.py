@@ -145,10 +145,22 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             agentes = {}
 
+        import helpers
+        hist_raw = fields.get("history", "[]")
+        try:
+            chat_hist = json.loads(hist_raw) if isinstance(hist_raw, str) else (hist_raw or [])
+        except Exception:
+            chat_hist = []
+        q_low = (message or "").lower()
+        web_ctx = ""
+        if any(k in q_low for k in ("preco", "preço", "valor", "comprar", "loja", "shopee", "mercado livre", "ali", "amazon", "kobra", "impressora", "custo")):
+            ws = helpers.web_search_snippet(message)
+            if ws:
+                web_ctx = "\n[Resultados rapidos de busca web]:\n" + ws
         def call_llm(user_txt, sys_txt=""):
+            full_user = user_txt + web_ctx
             if os.environ.get("OPENROUTER_API_KEY", "").strip() and not (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")):
-                import helpers
-                return helpers.call_openrouter(user_txt, sys_txt)
+                return helpers.call_openrouter(full_user, sys_txt, history=chat_hist)
             token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
