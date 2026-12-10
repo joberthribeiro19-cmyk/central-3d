@@ -174,6 +174,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
                 msgs.append({"role": "user", "content": full_user})
             base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
+            msgs = []
+            for h in (chat_hist or [])[-10:]:
+                r = "assistant" if h.get("role") == "bot" else "user"
+                t = str(h.get("text", "")).strip()
+                if t: msgs.append({"role": r, "content": t[:1200]})
+            if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
+                msgs.append({"role": "user", "content": full_user})
+            base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
             d = {"model": "auto", "max_tokens": 1400, "system": base_sys + (sys_txt or ""), "messages": msgs}
             req = urllib.request.Request(url, data=json.dumps(d).encode("utf-8"), headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=120) as response:
