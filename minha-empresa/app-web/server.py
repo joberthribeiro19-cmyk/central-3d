@@ -23,6 +23,7 @@ HOST = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.
 PASSWORD = os.environ.get("APP_PASSWORD", "")
 TIMEOUT = int(os.environ.get("CLAUDE_TIMEOUT", "300"))
 CLAUDE_LOCK = threading.Lock()  # um agente por vez (economiza memoria)
+AGENT_STATUS = set()  # agentes trabalhando agora
 
 
 def parse_multipart(headers, body_bytes):
@@ -84,6 +85,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._send_text(200, "ok")
         if not self._authorized():
             return self._ask_auth()
+        if self.path.startswith("/api/status"):
+            data = json.dumps({"trabalhando": sorted(AGENT_STATUS)}).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
         if self.path.startswith("/api/download"):
             import helpers
             return helpers.handle_download(self, DOWNLOAD_DIR, UPLOAD_DIR)
@@ -218,12 +222,27 @@ class Handler(SimpleHTTPRequestHandler):
 
         mentioned = [m.lower() for m in re.findall(r"@([a-zA-Z0-9_-]+)", message) if m.lower() in agentes]
         is_ceo_flow = (not agent) or (agent == "ceo")
-        chain = [] if is_ceo_flow else ([agent] if agent in agentes else ([mentioned[0]] if mentioned else []))
+        chain = ([m for m in mentioned if m != "ceo"] or [x for x in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d") if x in agentes])[:4] if is_ceo_flow else ([agent] if agent in agentes else ([mentioned[0]] if mentioned else []))
 
         try:
             if is_ceo_flow:
                 contexto = f"{message}{file_note}".strip()
-                reply = call_llm(contexto, agentes.get("ceo", ""))
+                def _consulta(ag):
+                    AGENT_STATUS.add(ag)
+                    try:
+                        return f"[@{ag}]: " + call_llm(f"Especialista @{ag}. O @ceo delegou: {contexto}. Parecer tecnico curto (max 5 linhas), sem inventar precos.", agentes.get(ag, ""))
+                    except Exception as ex:
+                        return f"[@{ag}]: indisponivel ({type(ex).__name__})"
+                    finally:
+                        AGENT_STATUS.discard(ag)
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    notas = list(pool.map(_consulta, chain))
+                AGENT_STATUS.add("ceo")
+                try:
+                    reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nResponda seguindo suas REGRAS: 1 pergunta curta por vez, ou a recomendacao final citando os agentes quando ja tiver coberto tudo.", agentes.get("ceo", ""))
+                finally:
+                    AGENT_STATUS.discard("ceo")
             else:
                 ag_atual = chain[0] if chain else ""
                 prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""
