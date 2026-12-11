@@ -59,7 +59,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not header.startswith("Basic "):
             return False
         try:
-            if is_ceo_flow and chain:
+            if is_ceo_flow and chain and chain != ["ceo"]:
                 contexto = f"{message}{file_note}".strip()
                 lista_ag = ", ".join([f"@{x}" for x in chain])
                 p_ordens = f"Voce e o @ceo da Central 3D. Demanda: {contexto}\nEscreva em 1 linha por agente uma ordem direta delegando o que cada um ({lista_ag}) deve analisar. Formato: @agente: ordem. Sem inventar precos ou prints."
