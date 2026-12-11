@@ -59,20 +59,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not header.startswith("Basic "):
             return False
         try:
-            if is_ceo_flow and chain and chain != ["ceo"]:
-                contexto = f"{message}{file_note}".strip()
-                lista_ag = ", ".join([f"@{x}" for x in chain])
-                p_ordens = f"Voce e o @ceo da Central 3D. Demanda: {contexto}\nEscreva em 1 linha por agente uma ordem direta delegando o que cada um ({lista_ag}) deve analisar. Formato: @agente: ordem. Sem inventar precos ou prints."
-                ordens_ceo = call_llm(p_ordens, agentes.get("ceo", ""))
-                notas = []
-                for ag_name in chain:
-                    p_esp = f"Especialista @{ag_name}. Demanda: {contexto}\nOrdem do @ceo:\n{ordens_ceo}\nResponda apenas sua parte em ate 5 linhas, de forma pratica, sem inventar precos ou prints."
-                    fala = call_llm(p_esp, agentes.get(ag_name, ""))
-                    notas.append(f"[@{ag_name}]: {fala}")
-                pareceres = "\n\n".join(notas)
-                p_ceo = f"@ceo da Central 3D. Demanda: {contexto}\nOrdens dadas:\n{ordens_ceo}\nPareceres:\n{pareceres}\nCompile tudo em uma resposta executiva unica e clara. NUNCA invente precos nem finja print."
-                resumo_ceo = call_llm(p_ceo, agentes.get("ceo", ""))
-                reply = f"🗣️ **Ordens do @ceo**\n\n{ordens_ceo}\n\n---\n\n📋 **Retorno da Equipe**\n\n{pareceres}\n\n---\n\n👔 **Compilacao Final (@ceo)**\n\n{resumo_ceo}"
+            if False:
+                pass
             else:
                 ag_atual = chain[0] if chain else ""
                 prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""
