@@ -230,7 +230,7 @@ class Handler(SimpleHTTPRequestHandler):
                 def _consulta(ag):
                     AGENT_STATUS.add(ag)
                     try:
-                        return f"[@{ag}]: " + call_llm(f"Especialista @{ag}. Mensagem atual do usuario: {contexto}. Responda em ate 4 linhas: (a) o que ja se sabe da SUA area pelo historico; (b) a UNICA pergunta mais importante que ainda falta na sua area, ou escreva COMPLETO se ja esta coberta. Nunca invente precos nem respostas do usuario.", agentes.get(ag, ""))
+                        return f"[@{ag}]: " + call_llm(f"Especialista @{ag}. Mensagem atual do usuario: {contexto}. Responda em ate 6 linhas: (a) o que ja se sabe da SUA area pelo historico; (b) a UNICA pergunta mais importante que ainda falta na sua area, ou escreva COMPLETO se ja esta coberta; (c) se o usuario pediu uma tarefa criativa, 3 ideias originais e ousadas da sua area. Nunca invente precos nem respostas do usuario.", agentes.get(ag, ""))
                     except Exception as ex:
                         return f"[@{ag}]: indisponivel ({type(ex).__name__})"
                     finally:
@@ -240,7 +240,7 @@ class Handler(SimpleHTTPRequestHandler):
                     notas = list(pool.map(_consulta, chain))
                 AGENT_STATUS.add("ceo")
                 try:
-                    reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nFaca APENAS a pergunta mais importante dos agentes, curta, com a area (ex: [@contador]). Se todos estiverem COMPLETO ou o usuario pedir, entregue o PLANO FINAL em Passo 1, 2, 3... (produto, equipamento, custos e preco, MEI e contabil, midia), citando os agentes e o que ficou em aberto.", agentes.get("ceo", ""))
+                    reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nSe o usuario pediu uma TAREFA (criar nomes, textos, ideias, slogans, calculos), EXECUTE-A por completo e com criatividade, usando as ideias da equipe: traga varias opcoes ousadas e variadas (ex: 12 nomes em estilos diferentes, cada um com 1 linha de por que funciona) e depois faca no maximo 1 pergunta. Senao, faca APENAS a pergunta mais importante dos agentes, curta, com a area (ex: [@contador]). Se todos estiverem COMPLETO ou o usuario pedir, entregue o PLANO FINAL em Passo 1, 2, 3... (produto, equipamento, custos e preco, MEI e contabil, midia), citando os agentes e o que ficou em aberto.", agentes.get("ceo", ""))
                 finally:
                     AGENT_STATUS.discard("ceo")
                 reply = (reply or "") + "\n\n_Equipe consultada: " + " ".join(n.split("]")[0][1:] + (" ✗" if "indisponivel (" in n else " ✓") for n in notas) + "_"
