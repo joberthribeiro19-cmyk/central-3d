@@ -186,7 +186,7 @@ class Handler(SimpleHTTPRequestHandler):
             req = urllib.request.Request(url, data=json.dumps(d).encode("utf-8"), headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=120) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
-                return res_data["content"][0]["text"]
+                return "".join(b.get("text", "") for b in res_data.get("content", []) if isinstance(b, dict)) or ("Resposta sem texto: " + json.dumps(res_data, ensure_ascii=False)[:400])
 
         def save_skill_github(nome, prompt_txt):
             nome = re.sub(r"[^a-zA-Z0-9_-]", "", nome.lstrip("@")).lower()
