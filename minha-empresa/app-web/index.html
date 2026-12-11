@@ -237,5 +237,10 @@ document.addEventListener("keydown", function (e) {
 });
 </script>
 
+<script>/*CENTRAL_FIX_V3*/(function(){var K="central3d_chats_v2",O="central3d_chat_v1";try{var o=localStorage.getItem(O);if(o){var a=JSON.parse(o),c=JSON.parse(localStorage.getItem(K)||"{}")||{};if(Array.isArray(a)&&a.length){c.geral=a.concat(c.geral||[]).slice(-50);localStorage.setItem(K,JSON.stringify(c));}localStorage.setItem(O+"_backup",o);localStorage.removeItem(O);}}catch(e){}
+var t=0;function go(){var n=Date.now();if(n-t<400)return;t=n;if(typeof sendMessage==="function")sendMessage();else alert("sendMessage nao definido");}
+var i=document.getElementById("msgInput");if(i){i.addEventListener("keydown",function(e){if((e.key==="Enter"||e.keyCode===13)&&!e.shiftKey){e.preventDefault();e.stopPropagation();go();}},true);}
+OKecho if(!document.getElementById("btnClearHist")){var b=document.createElement("button");b.id="btnClearHist";b.type="button";b.innerText="Limpar";b.style.cssText="position:fixed;top:8px;right:8px;z-index:9999;padding:6px 12px;border-radius:6px;border:1px solid #555;background:#2b2c2f;color:#f1f3f4;font-size:13px";b.onclick=function(){if(confirm("Limpar esta conversa?")){if(typeof clearChatMemory==="function")clearChatMemory();}};document.body.appendChild(b);}})();
+</script>
 </body>
 </html>
