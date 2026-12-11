@@ -41,6 +41,7 @@
     <button class="agent-btn" data-agent="contador">@contador</button>
     <button class="agent-btn" data-agent="social">@social</button>
     <button class="agent-btn" data-agent="skill-hunter">@skill-hunter</button>
+    <button class="agent-btn" data-agent="readroid">@readroid</button>
   </div>
   <div id="chat">
     <div class="msg bot">Pronto! Escolha um agente, anexe um ficheiro ou envie uma mensagem.</div>
@@ -52,7 +53,7 @@
     <button class="q-btn" onclick="sendQuick('/insta-autopilot')">📲 Rodar Insta</button>
   </div>
   <div class="input-box">
-    <input type="file" id="fileInput" style="display:none" onchange="showFile()" />
+    <input type="file" id="fileInput" style="display:none" onchange="showFile()"  multiple/>
     <button class="icon-btn" onclick="document.getElementById('fileInput').click()">📎</button>
     <input type="text" id="msgInput" placeholder="Escreva uma mensagem..." />
     <button class="icon-btn send-btn" onclick="sendMessage()">➤</button>
@@ -67,10 +68,39 @@
         renderRoom();
       };
     });
+    function getSelectedFiles() {
+      const inp = document.getElementById("fileInput");
+      const files = Array.from(inp.files || []);
+      if (files.length > 2) {
+        alert("Selecione no maximo 2 arquivos/APKs por vez.");
+        inp.value = "";
+        return [];
+      }
+      return files.slice(0, 2);
+    }
+    function getSelectedFiles() {
+      const inp = document.getElementById("fileInput");
+      const files = Array.from(inp.files || []);
+      if (files.length > 2) {
+        alert("Selecione no maximo 2 arquivos/APKs por vez.");
+        inp.value = "";
+        return [];
+      }
+      return files.slice(0, 2);
+    }
     function showFile() {
-      const f = document.getElementById("fileInput").files[0];
+      const files = getSelectedFiles();
       const badge = document.getElementById("file-badge");
-      if (f) { badge.style.display = "block"; badge.innerText = "📎 " + f.name; }
+      if (!badge) return;
+      if (files.length > 0) {
+        badge.innerText = "📎 " + files.map(f => f.name).join(" + ");
+        badge.style.display = "block";
+      } else {
+        badge.style.display = "none";
+      }
+    } else {
+        badge.style.display = "none";
+      }
     }
     function sendQuick(text) {
       const input = document.getElementById("msgInput");
@@ -171,7 +201,8 @@ async function sendMessage() {
       formData.append("message", text);
       formData.append("agent", sentAgent);
       formData.append("history", JSON.stringify(sentHist));
-      if (file) formData.append("file", file);
+      if (files[0]) formData.append("file", files[0]);
+      if (files[1]) formData.append("file2", files[1]);
       fileInput.value = "";
       try {
         const res = await fetch("/api/chat", { method: "POST", body: formData });
