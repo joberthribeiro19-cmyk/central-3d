@@ -161,7 +161,7 @@ async function sendMessage() {
       if (!text && !file) return;
       const sentAgent = selectedAgent;
       const sentRoom = sentAgent || "geral";
-      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-14);
+      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-40);
       appendMsgToRoom(sentRoom, "user", (sentAgent ? `[@${sentAgent}] ` : "") + text + (file ? `
 📎 ${file.name}` : ""));
       input.value = "";

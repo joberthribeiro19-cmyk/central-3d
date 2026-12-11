@@ -171,18 +171,18 @@ class Handler(SimpleHTTPRequestHandler):
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
             msgs = []
-            for h in (chat_hist or [])[-10:]:
+            for h in (chat_hist or [])[-30:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
-                if t: msgs.append({"role": r, "content": t[:1200]})
+                if t: msgs.append({"role": r, "content": t[:2000]})
             if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
                 msgs.append({"role": "user", "content": full_user})
             base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
             msgs = []
-            for h in (chat_hist or [])[-10:]:
+            for h in (chat_hist or [])[-30:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
-                if t: msgs.append({"role": r, "content": t[:1200]})
+                if t: msgs.append({"role": r, "content": t[:2000]})
             if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
                 msgs.append({"role": "user", "content": full_user})
             base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
@@ -243,6 +243,7 @@ class Handler(SimpleHTTPRequestHandler):
                     reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nResponda seguindo suas REGRAS: 1 pergunta curta por vez, ou a recomendacao final citando os agentes quando ja tiver coberto tudo.", agentes.get("ceo", ""))
                 finally:
                     AGENT_STATUS.discard("ceo")
+                reply = (reply or "") + "\n\n_Equipe consultada: " + " ".join(n.split("]")[0][1:] + (" ✗" if "indisponivel (" in n else " ✓") for n in notas) + "_"
             else:
                 ag_atual = chain[0] if chain else ""
                 prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""
