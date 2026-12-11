@@ -41,7 +41,6 @@
     <button class="agent-btn" data-agent="contador">@contador</button>
     <button class="agent-btn" data-agent="social">@social</button>
     <button class="agent-btn" data-agent="skill-hunter">@skill-hunter</button>
-    <button class="agent-btn" data-agent="readroid">@readroid</button>
   </div>
   <div id="chat">
     <div class="msg bot">Pronto! Escolha um agente, anexe um ficheiro ou envie uma mensagem.</div>
@@ -53,7 +52,7 @@
     <button class="q-btn" onclick="sendQuick('/insta-autopilot')">📲 Rodar Insta</button>
   </div>
   <div class="input-box">
-    <input type="file" id="fileInput" style="display:none" onchange="showFile()"  multiple/>
+    <input type="file" id="fileInput" style="display:none" onchange="showFile()" />
     <button class="icon-btn" onclick="document.getElementById('fileInput').click()">📎</button>
     <input type="text" id="msgInput" placeholder="Escreva uma mensagem..." />
     <button class="icon-btn send-btn" onclick="sendMessage()">➤</button>
@@ -68,39 +67,10 @@
         renderRoom();
       };
     });
-    function getSelectedFiles() {
-      const inp = document.getElementById("fileInput");
-      const files = Array.from(inp.files || []);
-      if (files.length > 2) {
-        alert("Selecione no maximo 2 arquivos/APKs por vez.");
-        inp.value = "";
-        return [];
-      }
-      return files.slice(0, 2);
-    }
-    function getSelectedFiles() {
-      const inp = document.getElementById("fileInput");
-      const files = Array.from(inp.files || []);
-      if (files.length > 2) {
-        alert("Selecione no maximo 2 arquivos/APKs por vez.");
-        inp.value = "";
-        return [];
-      }
-      return files.slice(0, 2);
-    }
     function showFile() {
-      const files = getSelectedFiles();
+      const f = document.getElementById("fileInput").files[0];
       const badge = document.getElementById("file-badge");
-      if (!badge) return;
-      if (files.length > 0) {
-        badge.innerText = "📎 " + files.map(f => f.name).join(" + ");
-        badge.style.display = "block";
-      } else {
-        badge.style.display = "none";
-      }
-    } else {
-        badge.style.display = "none";
-      }
+      if (f) { badge.style.display = "block"; badge.innerText = "📎 " + f.name; }
     }
     function sendQuick(text) {
       const input = document.getElementById("msgInput");
@@ -123,7 +93,7 @@ function renderRoom() {
   chatMemory.forEach(m => renderMsgDom(m.text, m.role === "user" ? "user" : "bot"));
 }
 function saveMemory() {
-  allChats[currentRoom()] = chatMemory.slice(-50);
+  allChats[currentRoom()] = chatMemory.slice(-80);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
 }
 function clearChatMemory() {
@@ -165,23 +135,21 @@ function addMsg(text, cls, skipSave = false) {
 window.addEventListener("DOMContentLoaded", () => {
   renderRoom();
   const st = document.getElementById("status");
-    if (!document.getElementById("btnClearHist")) {
+  if (st && !document.getElementById("btnClearHist")) {
     const b = document.createElement("button");
     b.id = "btnClearHist";
     b.type = "button";
     b.innerText = "Limpar";
-    b.title = "Limpar conversa e memoria atual";
-    b.style.cssText = "margin-left:8px;padding:4px 12px;border-radius:6px;border:1px solid #555;background:#2b2c2f;color:#f1f3f4;cursor:pointer;font-size:12px;font-weight:600;z-index:10;";
+    b.style.marginLeft = "8px";
     b.onclick = clearChatMemory;
-    const hdr = document.querySelector("header") || document.body.firstElementChild || document.body;
-    hdr.appendChild(b);
+    st.parentNode.appendChild(b);
   }
 }
 );
 function appendMsgToRoom(room, role, text) {
       if (!Array.isArray(allChats[room])) allChats[room] = [];
       allChats[room].push({ role, text: String(text || "") });
-      allChats[room] = allChats[room].slice(-50);
+      allChats[room] = allChats[room].slice(-80);
       if (currentRoom() === room) { chatMemory = allChats[room]; renderMsgDom(text, role === "user" ? "user" : "bot"); }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
     }
@@ -193,7 +161,7 @@ async function sendMessage() {
       if (!text && !file) return;
       const sentAgent = selectedAgent;
       const sentRoom = sentAgent || "geral";
-      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-50);
+      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-40);
       appendMsgToRoom(sentRoom, "user", (sentAgent ? `[@${sentAgent}] ` : "") + text + (file ? `
 📎 ${file.name}` : ""));
       input.value = "";
@@ -203,8 +171,7 @@ async function sendMessage() {
       formData.append("message", text);
       formData.append("agent", sentAgent);
       formData.append("history", JSON.stringify(sentHist));
-      if (files[0]) formData.append("file", files[0]);
-      if (files[1]) formData.append("file2", files[1]);
+      if (file) formData.append("file", file);
       fileInput.value = "";
       try {
         const res = await fetch("/api/chat", { method: "POST", body: formData });
@@ -218,29 +185,5 @@ async function sendMessage() {
       document.getElementById("status").innerText = "● Online";
     }
   </script>
-
-<script>
-document.addEventListener("keydown", function (e) {
-  if (e.key === "Enter" && !e.shiftKey) {
-    const el = document.activeElement;
-    if (el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type === "text"))) {
-      e.preventDefault();
-      const form = el.closest("form");
-      if (form) {
-        form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-      } else {
-        const btn = document.querySelector("#btnSend, #sendBtn, button[type='submit'], .send-btn");
-        if (btn) btn.click();
-      }
-    }
-  }
-});
-</script>
-
-<script>/*CENTRAL_FIX_V3*/(function(){var K="central3d_chats_v2",O="central3d_chat_v1";try{var o=localStorage.getItem(O);if(o){var a=JSON.parse(o),c=JSON.parse(localStorage.getItem(K)||"{}")||{};if(Array.isArray(a)&&a.length){c.geral=a.concat(c.geral||[]).slice(-50);localStorage.setItem(K,JSON.stringify(c));}localStorage.setItem(O+"_backup",o);localStorage.removeItem(O);}}catch(e){}
-var t=0;function go(){var n=Date.now();if(n-t<400)return;t=n;if(typeof sendMessage==="function")sendMessage();else alert("sendMessage nao definido");}
-var i=document.getElementById("msgInput");if(i){i.addEventListener("keydown",function(e){if((e.key==="Enter"||e.keyCode===13)&&!e.shiftKey){e.preventDefault();e.stopPropagation();go();}},true);}
-OKecho if(!document.getElementById("btnClearHist")){var b=document.createElement("button");b.id="btnClearHist";b.type="button";b.innerText="Limpar";b.style.cssText="position:fixed;top:8px;right:8px;z-index:9999;padding:6px 12px;border-radius:6px;border:1px solid #555;background:#2b2c2f;color:#f1f3f4;font-size:13px";b.onclick=function(){if(confirm("Limpar esta conversa?")){if(typeof clearChatMemory==="function")clearChatMemory();}};document.body.appendChild(b);}})();
-</script>
 </body>
 </html>

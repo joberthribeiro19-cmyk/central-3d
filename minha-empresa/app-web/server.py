@@ -107,33 +107,51 @@ class Handler(SimpleHTTPRequestHandler):
 
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
-        fields, uploaded_files = parse_multipart(self.headers, body)
+        fields, uploaded_file = parse_multipart(self.headers, body)
 
         import re, zipfile, base64, urllib.request
         message = fields.get("message", "")
         agent = fields.get("agent", "").lstrip("@").strip()
         file_note = ""
-        if uploaded_files:
-            notes = []
-            for idx_f, (filename, content) in enumerate(uploaded_files[:2], 1):
-                if not filename:
-                    continue
+
+        if uploaded_file:
+            filename, content = uploaded_file
+            if filename:
                 dest = os.path.join(UPLOAD_DIR, filename)
-                with open(dest, "wb") as wf:
-                    wf.write(content)
+                with open(dest, "wb") as f:
+                    f.write(content)
                 ext = os.path.splitext(filename)[1].lower()
                 extra = ""
-                if ext in (".zip", ".apk", ".xapk", ".apks") and zipfile.is_zipfile(dest):
-                    with zipfile.ZipFile(dest, "r") as zf:
-                        names = zf.namelist()
-                        sample = ", ".join(names[:25])
-                        extra = f" | entradas ({len(names)}): [{sample}]"
-                notes.append(f"[Ficheiro {idx_f} anexado: {filename} em {dest} ({len(content)} bytes){extra}]")
-            if notes:
-                file_note = "\n" + "\n".join(notes)
-                if len(notes) == 2:
-                    file_note += "\n[Modo comparativo duplo ativo: analise ambos os ficheiros em conjunto, extraia o que um tem e o outro nao tem, e indique como completar no outro.]"
+                try:
+                    if ext in (".zip", ".apk") and zipfile.is_zipfile(dest):
+                        with zipfile.ZipFile(dest, "r") as zf:
+                            names = zf.namelist()
+                            parts = [f"Arquivos ({len(names)}): " + ", ".join(names[:40])]
+                            budget = 10000
+                            for n in names:
+                                if budget <= 0: break
+                                if n.endswith("/") or not n.lower().endswith((".md",".txt",".json",".xml",".py",".js",".html",".css",".yaml",".yml",".properties")): continue
+                                raw = zf.read(n)
+                                txt = raw.decode("utf-8", errors="ignore").strip()
+                                if txt:
+                                    chunk = txt[:min(len(txt), 2500, budget)]
+                                    parts.append(f"--- {n} ---\n{chunk}")
+                                    budget -= len(chunk)
+                            extra = "\n" + "\n".join(parts)
+                    elif ext in (".txt",".md",".json",".py",".js",".html",".css",".xml",".csv",".yaml",".yml"):
+                        extra = "\nConteudo:\n" + content.decode("utf-8", errors="ignore")[:10000]
+                except Exception as ex:
+                    extra = f"\n[Aviso leitura anexo: {ex}]"
+                file_note = f"\n[Ficheiro anexado: {filename} em {dest}]{extra}"
 
+        ag_path = os.path.join(BASE_DIR, "app-web", "agentes.json")
+        try:
+            with open(ag_path, "r", encoding="utf-8") as f:
+                agentes = json.load(f)
+        except Exception:
+            agentes = {}
+
+        import helpers
         hist_raw = fields.get("history", "[]")
         try:
             chat_hist = json.loads(hist_raw) if isinstance(hist_raw, str) else (hist_raw or [])
@@ -153,7 +171,7 @@ class Handler(SimpleHTTPRequestHandler):
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
             msgs = []
-            for h in (chat_hist or [])[-50:]:
+            for h in (chat_hist or [])[-30:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
                 if t: msgs.append({"role": r, "content": t[:2000]})
@@ -161,7 +179,7 @@ class Handler(SimpleHTTPRequestHandler):
                 msgs.append({"role": "user", "content": full_user})
             base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
             msgs = []
-            for h in (chat_hist or [])[-50:]:
+            for h in (chat_hist or [])[-30:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
                 if t: msgs.append({"role": r, "content": t[:2000]})
