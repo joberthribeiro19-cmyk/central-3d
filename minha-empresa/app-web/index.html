@@ -218,5 +218,24 @@ async function sendMessage() {
       document.getElementById("status").innerText = "● Online";
     }
   </script>
+
+<script>
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    const el = document.activeElement;
+    if (el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type === "text"))) {
+      e.preventDefault();
+      const form = el.closest("form");
+      if (form) {
+        form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      } else {
+        const btn = document.querySelector("#btnSend, #sendBtn, button[type='submit'], .send-btn");
+        if (btn) btn.click();
+      }
+    }
+  }
+});
+</script>
+
 </body>
 </html>
