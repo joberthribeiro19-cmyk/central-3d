@@ -153,7 +153,7 @@ class Handler(SimpleHTTPRequestHandler):
             url = "http://127.0.0.1:3001/v1/messages"
             headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
             msgs = []
-            for h in (chat_hist or [])[-30:]:
+            for h in (chat_hist or [])[-50:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
                 if t: msgs.append({"role": r, "content": t[:2000]})
@@ -161,7 +161,7 @@ class Handler(SimpleHTTPRequestHandler):
                 msgs.append({"role": "user", "content": full_user})
             base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
             msgs = []
-            for h in (chat_hist or [])[-30:]:
+            for h in (chat_hist or [])[-50:]:
                 r = "assistant" if h.get("role") == "bot" else "user"
                 t = str(h.get("text", "")).strip()
                 if t: msgs.append({"role": r, "content": t[:2000]})

@@ -123,7 +123,7 @@ function renderRoom() {
   chatMemory.forEach(m => renderMsgDom(m.text, m.role === "user" ? "user" : "bot"));
 }
 function saveMemory() {
-  allChats[currentRoom()] = chatMemory.slice(-80);
+  allChats[currentRoom()] = chatMemory.slice(-50);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
 }
 function clearChatMemory() {
@@ -165,21 +165,23 @@ function addMsg(text, cls, skipSave = false) {
 window.addEventListener("DOMContentLoaded", () => {
   renderRoom();
   const st = document.getElementById("status");
-  if (st && !document.getElementById("btnClearHist")) {
+    if (!document.getElementById("btnClearHist")) {
     const b = document.createElement("button");
     b.id = "btnClearHist";
     b.type = "button";
     b.innerText = "Limpar";
-    b.style.marginLeft = "8px";
+    b.title = "Limpar conversa e memoria atual";
+    b.style.cssText = "margin-left:8px;padding:4px 12px;border-radius:6px;border:1px solid #555;background:#2b2c2f;color:#f1f3f4;cursor:pointer;font-size:12px;font-weight:600;z-index:10;";
     b.onclick = clearChatMemory;
-    st.parentNode.appendChild(b);
+    const hdr = document.querySelector("header") || document.body.firstElementChild || document.body;
+    hdr.appendChild(b);
   }
 }
 );
 function appendMsgToRoom(room, role, text) {
       if (!Array.isArray(allChats[room])) allChats[room] = [];
       allChats[room].push({ role, text: String(text || "") });
-      allChats[room] = allChats[room].slice(-80);
+      allChats[room] = allChats[room].slice(-50);
       if (currentRoom() === room) { chatMemory = allChats[room]; renderMsgDom(text, role === "user" ? "user" : "bot"); }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allChats)); } catch (e) {}
     }
@@ -191,7 +193,7 @@ async function sendMessage() {
       if (!text && !file) return;
       const sentAgent = selectedAgent;
       const sentRoom = sentAgent || "geral";
-      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-40);
+      const sentHist = (Array.isArray(allChats[sentRoom]) ? allChats[sentRoom] : []).slice(-50);
       appendMsgToRoom(sentRoom, "user", (sentAgent ? `[@${sentAgent}] ` : "") + text + (file ? `
 📎 ${file.name}` : ""));
       input.value = "";
