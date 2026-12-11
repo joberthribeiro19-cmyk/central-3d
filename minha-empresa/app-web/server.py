@@ -59,8 +59,171 @@ class Handler(SimpleHTTPRequestHandler):
         if not header.startswith("Basic "):
             return False
         try:
-            if False:
+            decoded = base64.b64decode(header[6:]).decode("utf-8")
+        except Exception:
+            return False
+        _, _, pw = decoded.partition(":")
+        return hmac.compare_digest(pw.encode(), PASSWORD.encode())
+
+    def _ask_auth(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Central 3D"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _send_text(self, code, text):
+        data = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/healthz":
+            return self._send_text(200, "ok")
+        if not self._authorized():
+            return self._ask_auth()
+        if self.path.startswith("/api/download"):
+            import helpers
+            return helpers.handle_download(self, DOWNLOAD_DIR, UPLOAD_DIR)
+        super().do_GET()
+
+    def do_HEAD(self):
+        if not self._authorized():
+            return self._ask_auth()
+        super().do_HEAD()
+
+    def do_POST(self):
+        if not self._authorized():
+            return self._ask_auth()
+        if self.path != "/api/chat":
+            self.send_error(404)
+            return
+
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        fields, uploaded_file = parse_multipart(self.headers, body)
+
+        import re, zipfile, base64, urllib.request
+        message = fields.get("message", "")
+        agent = fields.get("agent", "").lstrip("@").strip()
+        file_note = ""
+
+        if uploaded_file:
+            filename, content = uploaded_file
+            if filename:
+                dest = os.path.join(UPLOAD_DIR, filename)
+                with open(dest, "wb") as f:
+                    f.write(content)
+                ext = os.path.splitext(filename)[1].lower()
+                extra = ""
+                try:
+                    if ext in (".zip", ".apk") and zipfile.is_zipfile(dest):
+                        with zipfile.ZipFile(dest, "r") as zf:
+                            names = zf.namelist()
+                            parts = [f"Arquivos ({len(names)}): " + ", ".join(names[:40])]
+                            budget = 10000
+                            for n in names:
+                                if budget <= 0: break
+                                if n.endswith("/") or not n.lower().endswith((".md",".txt",".json",".xml",".py",".js",".html",".css",".yaml",".yml",".properties")): continue
+                                raw = zf.read(n)
+                                txt = raw.decode("utf-8", errors="ignore").strip()
+                                if txt:
+                                    chunk = txt[:min(len(txt), 2500, budget)]
+                                    parts.append(f"--- {n} ---\n{chunk}")
+                                    budget -= len(chunk)
+                            extra = "\n" + "\n".join(parts)
+                    elif ext in (".txt",".md",".json",".py",".js",".html",".css",".xml",".csv",".yaml",".yml"):
+                        extra = "\nConteudo:\n" + content.decode("utf-8", errors="ignore")[:10000]
+                except Exception as ex:
+                    extra = f"\n[Aviso leitura anexo: {ex}]"
+                file_note = f"\n[Ficheiro anexado: {filename} em {dest}]{extra}"
+
+        ag_path = os.path.join(BASE_DIR, "app-web", "agentes.json")
+        try:
+            with open(ag_path, "r", encoding="utf-8") as f:
+                agentes = json.load(f)
+        except Exception:
+            agentes = {}
+
+        import helpers
+        hist_raw = fields.get("history", "[]")
+        try:
+            chat_hist = json.loads(hist_raw) if isinstance(hist_raw, str) else (hist_raw or [])
+        except Exception:
+            chat_hist = []
+        q_low = (message or "").lower()
+        web_ctx = ""
+        if any(k in q_low for k in ("preco", "preço", "valor", "comprar", "loja", "shopee", "mercado livre", "ali", "amazon", "kobra", "impressora", "custo")):
+            ws = helpers.web_search_snippet(message)
+            if ws:
+                web_ctx = "\n[Resultados rapidos de busca web]:\n" + ws
+        def call_llm(user_txt, sys_txt=""):
+            full_user = user_txt + web_ctx
+            if os.environ.get("OPENROUTER_API_KEY", "").strip() and not (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")):
+                return helpers.call_openrouter(full_user, sys_txt, history=chat_hist)
+            token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("FREELLMAPI_TOKEN")
+            url = "http://127.0.0.1:3001/v1/messages"
+            headers = {"Content-Type": "application/json", "x-api-key": token, "Authorization": f"Bearer {token}", "anthropic-version": "2023-06-01"}
+            msgs = []
+            for h in (chat_hist or [])[-10:]:
+                r = "assistant" if h.get("role") == "bot" else "user"
+                t = str(h.get("text", "")).strip()
+                if t: msgs.append({"role": r, "content": t[:1200]})
+            if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
+                msgs.append({"role": "user", "content": full_user})
+            base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
+            msgs = []
+            for h in (chat_hist or [])[-10:]:
+                r = "assistant" if h.get("role") == "bot" else "user"
+                t = str(h.get("text", "")).strip()
+                if t: msgs.append({"role": r, "content": t[:1200]})
+            if not msgs or msgs[-1]["role"] != "user" or msgs[-1]["content"] != full_user:
+                msgs.append({"role": "user", "content": full_user})
+            base_sys = "Voce e o assistente da Central 3D (empresa brasileira de impressao 3D). Responda SEMPRE em portugues do Brasil, com foco em impressoras 3D, filamentos e pecas. NUNCA invente precos falsos (como dizer que uma impressora 3D custa R$ 350 ou US$ 49). Se nao houver preco exato nos resultados de busca, diga claramente que nao encontrou o anuncio exato agora, informe a faixa real de mercado de impressoras 3D no Brasil e gere os links diretos de busca pronta na Shopee, Mercado Livre, AliExpress e Amazon. "
+            d = {"model": "auto", "max_tokens": 1400, "system": base_sys + (sys_txt or ""), "messages": msgs}
+            req = urllib.request.Request(url, data=json.dumps(d).encode("utf-8"), headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=120) as response:
+                res_data = json.loads(response.read().decode("utf-8"))
+                return res_data["content"][0]["text"]
+
+        def save_skill_github(nome, prompt_txt):
+            nome = re.sub(r"[^a-zA-Z0-9_-]", "", nome.lstrip("@")).lower()
+            if not nome: return "Nome de skill invalido."
+            agentes[nome] = prompt_txt
+            with open(ag_path, "w", encoding="utf-8") as f:
+                json.dump(agentes, f, ensure_ascii=False, indent=2)
+            gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+            if not gh_token:
+                return f"Skill @{nome} salva localmente (configure GITHUB_TOKEN no Render para persistir)."
+            repo = os.environ.get("GITHUB_REPO", "joberthribeiro19-cmyk/central-3d")
+            gh_file = os.environ.get("GITHUB_AGENTES_PATH", "minha-empresa/app-web/agentes.json")
+            branch = os.environ.get("GITHUB_BRANCH", "main")
+            api_url = f"https://api.github.com/repos/{repo}/contents/{gh_file}"
+            gh_headers = {"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json", "User-Agent": "central-3d-bot", "Content-Type": "application/json"}
+            sha = None
+            try:
+                get_req = urllib.request.Request(f"{api_url}?ref={branch}", headers=gh_headers)
+                with urllib.request.urlopen(get_req, timeout=20) as r:
+                    sha = json.loads(r.read().decode("utf-8")).get("sha")
+            except Exception:
                 pass
+            b64 = base64.b64encode(json.dumps(agentes, ensure_ascii=False, indent=2).encode("utf-8")).decode("ascii")
+            body_gh = {"message": f"Instala skill @{nome} via chat", "content": b64, "branch": branch}
+            if sha: body_gh["sha"] = sha
+            put_req = urllib.request.Request(api_url, data=json.dumps(body_gh).encode("utf-8"), headers=gh_headers, method="PUT")
+            with urllib.request.urlopen(put_req, timeout=25) as r:
+                return f"Skill @{nome} instalada e enviada para o GitHub (deploy automatico no Render iniciado)!"
+
+        mentioned = [m.lower() for m in re.findall(r"@([a-zA-Z0-9_-]+)", message) if m.lower() in agentes]
+        is_ceo_flow = (not agent) or (agent == "ceo")
+        chain = [] if is_ceo_flow else ([agent] if agent in agentes else ([mentioned[0]] if mentioned else []))
+
+        try:
+            if is_ceo_flow:
+                contexto = f"{message}{file_note}".strip()
+                reply = call_llm(contexto, agentes.get("ceo", ""))
             else:
                 ag_atual = chain[0] if chain else ""
                 prefix = f"Acione o agente @{ag_atual}: " if ag_atual else ""
