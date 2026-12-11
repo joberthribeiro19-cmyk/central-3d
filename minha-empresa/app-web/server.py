@@ -222,7 +222,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         mentioned = [m.lower() for m in re.findall(r"@([a-zA-Z0-9_-]+)", message) if m.lower() in agentes]
         is_ceo_flow = (not agent) or (agent == "ceo")
-        chain = ([m for m in mentioned if m != "ceo"] or [x for x in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d") if x in agentes])[:4] if is_ceo_flow else ([agent] if agent in agentes else ([mentioned[0]] if mentioned else []))
+        chain = ([m for m in mentioned if m != "ceo"] or [x for x in ("trend-hunter", "cfo", "slicer-tuning", "modelador-3d", "contador", "social") if x in agentes])[:6] if is_ceo_flow else ([agent] if agent in agentes else ([mentioned[0]] if mentioned else []))
 
         try:
             if is_ceo_flow:
@@ -230,7 +230,7 @@ class Handler(SimpleHTTPRequestHandler):
                 def _consulta(ag):
                     AGENT_STATUS.add(ag)
                     try:
-                        return f"[@{ag}]: " + call_llm(f"Especialista @{ag}. O @ceo delegou: {contexto}. Parecer tecnico curto (max 5 linhas), sem inventar precos.", agentes.get(ag, ""))
+                        return f"[@{ag}]: " + call_llm(f"Especialista @{ag}. Mensagem atual do usuario: {contexto}. Responda em ate 4 linhas: (a) o que ja se sabe da SUA area pelo historico; (b) a UNICA pergunta mais importante que ainda falta na sua area, ou escreva COMPLETO se ja esta coberta. Nunca invente precos nem respostas do usuario.", agentes.get(ag, ""))
                     except Exception as ex:
                         return f"[@{ag}]: indisponivel ({type(ex).__name__})"
                     finally:
@@ -240,7 +240,7 @@ class Handler(SimpleHTTPRequestHandler):
                     notas = list(pool.map(_consulta, chain))
                 AGENT_STATUS.add("ceo")
                 try:
-                    reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nResponda seguindo suas REGRAS: 1 pergunta curta por vez, ou a recomendacao final citando os agentes quando ja tiver coberto tudo.", agentes.get("ceo", ""))
+                    reply = call_llm(f"{contexto}\n\n[PARECERES INTERNOS DA EQUIPE - nao mostre ao usuario, use para decidir]\n" + "\n".join(notas) + "\n[FIM]\nFaca APENAS a pergunta mais importante dos agentes, curta, com a area (ex: [@contador]). Se todos estiverem COMPLETO ou o usuario pedir, entregue o PLANO FINAL em Passo 1, 2, 3... (produto, equipamento, custos e preco, MEI e contabil, midia), citando os agentes e o que ficou em aberto.", agentes.get("ceo", ""))
                 finally:
                     AGENT_STATUS.discard("ceo")
                 reply = (reply or "") + "\n\n_Equipe consultada: " + " ".join(n.split("]")[0][1:] + (" ✗" if "indisponivel (" in n else " ✓") for n in notas) + "_"
