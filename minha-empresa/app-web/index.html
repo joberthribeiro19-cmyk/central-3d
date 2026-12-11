@@ -53,7 +53,7 @@
     <button class="q-btn" onclick="sendQuick('/insta-autopilot')">📲 Rodar Insta</button>
   </div>
   <div class="input-box">
-    <input type="file" id="fileInput" style="display:none" onchange="showFile()" />
+    <input type="file" id="fileInput" style="display:none" onchange="showFile()" multiple />
     <button class="icon-btn" onclick="document.getElementById('fileInput').click()">📎</button>
     <input type="text" id="msgInput" placeholder="Escreva uma mensagem..." />
     <button class="icon-btn send-btn" onclick="sendMessage()">➤</button>
@@ -196,7 +196,7 @@ function ps(id,r,t){var v=fc(id);if(!v)return;v.msgs.push({role:r,text:String(t|
 function setAg(a){selectedAgent=a||"";document.querySelectorAll(".agent-btn").forEach(function(x){x.classList.toggle("active",x.dataset.agent===selectedAgent)})}
 window.renderRoom=function(){var c=document.getElementById("chat");if(c)c.innerHTML="";var v=cv();if(v)v.msgs.forEach(function(m){renderMsgDom(m.text,m.role==="user"?"user":"bot")})};window.appendMsgToRoom=function(id,r,t){ps(id,r,t)};window.clearChatMemory=function(){var v=cv();if(v){v.msgs=[];v.title="Nova conversa";sv()}renderRoom()};
 window.sendMessage=async function(){var input=document.getElementById("msgInput"),fi=document.getElementById("fileInput"),text=input.value.trim(),file=fi.files[0];if(!text&&!file)return;var ag=selectedAgent,v=cv()||nw(ag),id=v.id,hist=v.msgs.slice(-40);ps(id,"user",(ag?"[@"+ag+"] ":"")+text+(file?"\n\ud83d\udcce "+file.name:""));input.value="";document.getElementById("file-badge").style.display="none";document.getElementById("status").innerText="\u23f3 A processar...";
-var f=new FormData();f.append("message",text);f.append("agent",ag);f.append("history",JSON.stringify(hist));if(file)f.append("file",file);fi.value="";try{var res=await fetch("/api/chat",{method:"POST",body:f});var raw=await res.text();if(!raw)throw new Error("Servidor retornou resposta vazia (HTTP "+res.status+")");var d=JSON.parse(raw);ps(id,"bot",d.reply)}catch(e){ps(id,"bot","Erro de ligacao ao servidor: "+(e&&e.message?e.message:e))}document.getElementById("status").innerText="\u25cf Online"};
+var f=new FormData();f.append("message",text);f.append("agent",ag);f.append("history",JSON.stringify(hist));for(var i=0;i<fi.files.length;i++)f.append("file",fi.files[i]);fi.value="";try{var res=await fetch("/api/chat",{method:"POST",body:f});var raw=await res.text();if(!raw)throw new Error("Servidor retornou resposta vazia (HTTP "+res.status+")");var d=JSON.parse(raw);ps(id,"bot",d.reply)}catch(e){ps(id,"bot","Erro de ligacao ao servidor: "+(e&&e.message?e.message:e))}document.getElementById("status").innerText="\u25cf Online"};
 function pn(){var p=document.getElementById("histPanel");if(p){p.remove();return}p=document.createElement("div");p.id="histPanel";p.style.cssText="position:fixed;top:0;left:0;bottom:0;width:85%;max-width:340px;background:#1e1f20;z-index:9999;overflow-y:auto;padding:12px;border-right:1px solid #333";
 var b=document.createElement("button");b.innerText="+ Nova conversa";b.style.cssText="width:100%;padding:12px;margin-bottom:8px;border-radius:8px;border:none;background:#a8c7fa;color:#062e6f;font-weight:bold;font-size:15px";b.onclick=function(){nw(selectedAgent);p.remove();renderRoom()};p.appendChild(b);
 var z=document.createElement("button");z.innerText="Fechar";z.style.cssText="width:100%;padding:8px;margin-bottom:12px;border-radius:8px;border:1px solid #444;background:#2b2c2f;color:#e3e3e3";z.onclick=function(){p.remove()};p.appendChild(z);

@@ -33,6 +33,7 @@ def parse_multipart(headers, body_bytes):
 
     fields = {}
     uploaded_file = None
+    all_files = []
 
     if msg.is_multipart():
         for part in msg.iter_parts():
@@ -43,10 +44,10 @@ def parse_multipart(headers, body_bytes):
             filename = part.get_filename()
             payload = part.get_payload(decode=True) or b""
             if filename:
-                uploaded_file = (os.path.basename(filename), payload)
+                uploaded_file = (os.path.basename(filename), payload); all_files.append(uploaded_file)
             elif name:
                 fields[name] = payload.decode("utf-8", errors="replace")
-    return fields, uploaded_file
+    return fields, uploaded_file, all_files
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -107,7 +108,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
-        fields, uploaded_file = parse_multipart(self.headers, body)
+        fields, uploaded_file, all_files = parse_multipart(self.headers, body)
 
         import re, zipfile, base64, urllib.request
         message = fields.get("message", "")
@@ -143,6 +144,21 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception as ex:
                     extra = f"\n[Aviso leitura anexo: {ex}]"
                 file_note = f"\n[Ficheiro anexado: {filename} em {dest}]{extra}"
+
+        if agent == "readroid" and all_files:
+            try:
+                import readroid_web
+                caminhos = []
+                for fn, ct in all_files:
+                    dp = os.path.join(UPLOAD_DIR, fn)
+                    with open(dp, "wb") as fh:
+                        fh.write(ct)
+                    if zipfile.is_zipfile(dp):
+                        caminhos.append(dp)
+                if caminhos:
+                    file_note += "\n[Analise ReaDroid]\n" + readroid_web.analisar(caminhos, os.path.join(UPLOAD_DIR, "_rd"))
+            except Exception as ex:
+                file_note += "\n[Aviso ReaDroid: %s]" % ex
 
         ag_path = os.path.join(BASE_DIR, "app-web", "agentes.json")
         try:
